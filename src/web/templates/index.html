@@ -63,7 +63,7 @@
           <svg id="syncIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          <span>Scan History</span>
+          <span>{{ "Load Demo Data" if hosted else "Scan History" }}</span>
         </button>
       </div>
     </div>
@@ -71,6 +71,11 @@
 
   <!-- Main Content Container -->
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+
+    {% if hosted %}
+    <div class="glass-card rounded-xl p-4 text-sm text-amber-300">Hosted demo: Render cannot access browser history on your device. Use Load Demo Data for synthetic examples, or run FocusCurb locally for your own history. Demo data may reset when the free service restarts.</div>
+    {% endif %}
+    <div id="dashboardError" role="alert" class="hidden glass-card rounded-xl p-4 text-sm text-rose-400"></div>
 
     <!-- KPI Summary Cards -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -127,7 +132,7 @@
     </div>
 
     <!-- AI Productivity Coach & Dynamic Roadmap (Interactive) -->
-    <div id="roadmapSection" style="display:none;"><div class="glass-card rounded-2xl p-6 border-indigo-500/40 shadow-xl relative overflow-hidden">
+    <div id="roadmapSection"><div class="glass-card rounded-2xl p-6 border-indigo-500/40 shadow-xl relative overflow-hidden">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-gray-800">
         <div>
           <div class="flex items-center gap-2">
@@ -247,11 +252,15 @@
 
     async function fetchJSON(url, opts = {}) {
       const res = await fetch(url, opts);
+      if (!res.ok) throw new Error(`Request failed (HTTP ${res.status})`);
       return await res.json();
     }
 
     async function loadMetrics(date = "") {
       const url = date ? `/api/metrics?date=${encodeURIComponent(date)}` : "/api/metrics";
+      const errorBox = document.getElementById("dashboardError");
+      errorBox.classList.add("hidden");
+      try {
       const data = await fetchJSON(url);
 
       // Populate Date selector
@@ -277,14 +286,20 @@
       document.getElementById("kpiBingeCount").textContent = `${data.binge_sessions_count} multi-video binge streaks`;
 
       // Render Charts
-      renderHourlyChart(data.hourly_watch_hours, data.hourly_distractive_hours);
-      renderCategoryChart(data.categories_breakdown);
+      if (typeof Chart !== "undefined") {
+        renderHourlyChart(data.hourly_watch_hours, data.hourly_distractive_hours);
+        renderCategoryChart(data.categories_breakdown);
+      }
 
       // Render History Table
       renderTable(data.records || []);
 
       // Load Plan
       loadPlan(data.selected_date);
+      } catch (err) {
+        errorBox.textContent = `Dashboard could not load: ${err.message}. Refresh or try again.`;
+        errorBox.classList.remove("hidden");
+      }
     }
 
     function renderHourlyChart(totalHours, distHours) {
@@ -418,8 +433,8 @@
       const goal = goalInput.value.trim();
 
       if (!goal) {
-        // hide roadmap and clear any previous suggestions
-        roadmapSection.style.display = 'none';
+        // Keep the goal controls visible even before a goal is entered.
+        document.getElementById('planSummaryBanner').classList.add('hidden');
         container.innerHTML = '';
         generateBtn.disabled = false;
         generateBtn.innerHTML = 'Generate Plan';
@@ -570,6 +585,7 @@
       if (!q) return;
 
       resultsDiv.innerHTML = `<p class="text-xs text-gray-400">Searching vector embeddings...</p>`;
+      try {
       const res = await fetchJSON(`/api/search?q=${encodeURIComponent(q)}`);
 
       if (!res || res.length === 0) {
@@ -597,6 +613,9 @@
           </div>
         `;
       }).join('');
+      } catch (err) {
+        resultsDiv.textContent = `Search failed: ${err.message}. Please try again.`;
+      }
     }
 
     function escapeHtml(str) {

@@ -149,22 +149,22 @@ class YouTubeDistractionService:
             records.append(d)
         return records
 
-    def get_metrics(self, target_date: Optional[str] = None) -> Dict[str, Any]:
+    def get_metrics(self, target_date: Optional[str] = None, *, auto_sync: bool = True) -> Dict[str, Any]:
         records = self.get_all_records()
-        if not records:
-            # Auto-sync on first launch
+        if not records and auto_sync:
+            # Auto-sync on first launch when enabled
             self.sync_history()
             records = self.get_all_records()
         return MetricsEngine.analyze_records(records, target_date=target_date)
 
-    def get_productivity_plan(self, target_date: Optional[str] = None, user_goal: str = "Maximum focus and deep work") -> Dict[str, Any]:
-        metrics = self.get_metrics(target_date)
+    def get_productivity_plan(self, target_date: Optional[str] = None, user_goal: str = "Maximum focus and deep work", *, auto_sync: bool = True) -> Dict[str, Any]:
+        metrics = self.get_metrics(target_date, auto_sync=auto_sync)
         return self.coach.generate_daily_plan(metrics, user_goal=user_goal)
 
-    def search_rag(self, query: str, top_k: int = 5) -> List[Dict[str, Any]]:
+    def search_rag(self, query: str, top_k: int = 5, *, auto_sync: bool = True) -> List[Dict[str, Any]]:
         if not self.vector_store.documents:
             self.vector_store.load()
-            if not self.vector_store.documents:
+            if not self.vector_store.documents and auto_sync:
                 self.sync_history()
         return self.vector_store.similarity_search(query, top_k=top_k)
 

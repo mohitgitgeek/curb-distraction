@@ -84,6 +84,12 @@ Open your browser to: **http://127.0.0.1:5000**
 
 ---
 
+### Hosted dashboard on Render
+
+Render runs on a remote Linux server and cannot read Chrome/Edge history from your own computer. The hosted dashboard starts without automatically fabricating history; select **Load Demo Data** to generate synthetic examples. For real personal history, use the local dashboard. Do not put personal history into the public hosted demo. Render free-tier local files may be lost on restart or redeploy. The `/healthz` endpoint checks that the web process is available without triggering data collection.
+
+---
+
 ### B. Run from Terminal (CLI)
 
 ```bash

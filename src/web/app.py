@@ -16,15 +16,20 @@ from src.service import YouTubeDistractionService
 
 app = Flask(__name__)
 service = YouTubeDistractionService()
+HOSTED = os.getenv("RENDER", "").lower() == "true"
+
+@app.route("/healthz")
+def healthz():
+    return jsonify({"status": "ok"})
 
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template("index.html", hosted=HOSTED)
 
 @app.route("/api/metrics")
 def api_metrics():
     target_date = request.args.get("date", "").strip() or None
-    metrics = service.get_metrics(target_date=target_date)
+    metrics = service.get_metrics(target_date=target_date, auto_sync=not HOSTED)
     return jsonify(metrics)
 
 @app.route("/api/plan", methods=["GET", "POST"])
@@ -38,7 +43,7 @@ def api_plan():
     if not user_goal:
         user_goal = "Deep work, high focus, and zero mindless scrolling"
 
-    plan = service.get_productivity_plan(target_date=target_date, user_goal=user_goal)
+    plan = service.get_productivity_plan(target_date=target_date, user_goal=user_goal, auto_sync=not HOSTED)
     return jsonify(plan)
 
 @app.route("/api/search")
@@ -46,14 +51,14 @@ def api_search():
     query = request.args.get("q", "").strip()
     if not query:
         return jsonify([])
-    results = service.search_rag(query, top_k=6)
+    results = service.search_rag(query, top_k=6, auto_sync=not HOSTED)
     return jsonify(results)
 
 @app.route("/api/sync", methods=["POST"])
 def api_sync():
     days_back = int(request.json.get("days", 14) if request.is_json else 14)
     count = service.sync_history(days_back=days_back)
-    return jsonify({"status": "success", "synced_count": count})
+    return jsonify({"status": "success", "synced_count": count, "mode": "demo" if HOSTED else "local"})
 
 @app.route("/api/seed-range", methods=["POST"])
 def api_seed_range():
