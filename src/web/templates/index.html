@@ -63,7 +63,7 @@
           <svg id="syncIcon" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
           </svg>
-          <span>{{ "Load Demo Data" if hosted else "Scan History" }}</span>
+          <span>{{ "Refresh History" if hosted else "Scan History" }}</span>
         </button>
       </div>
     </div>
@@ -73,7 +73,7 @@
   <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
 
     {% if hosted %}
-    <div class="glass-card rounded-xl p-4 text-sm text-amber-300">Hosted demo: Render cannot access browser history on your device. Use Load Demo Data for synthetic examples, or run FocusCurb locally for your own history. Demo data may reset when the free service restarts.</div>
+    <div class="glass-card rounded-xl p-4 text-sm text-amber-300">Private cloud dashboard: run sync_cloud.py on your PC to send actual YouTube history. Refresh History reloads the synchronized records. After a Render restart, run the agent again to restore the cloud copy.</div>
     {% endif %}
     <div id="dashboardError" role="alert" class="hidden glass-card rounded-xl p-4 text-sm text-rose-400"></div>
 
@@ -410,15 +410,15 @@
 
         const shortsBadge = isShort ? `<span class="px-1.5 py-0.5 mr-2 rounded text-[10px] bg-red-900/80 text-red-200 font-bold border border-red-700">SHORTS</span>` : '';
         const visitTime = r.visited_at ? new Date(r.visited_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '--';
-        const urlLink = r.url ? `<a href="${r.url}" target="_blank" class="hover:text-indigo-400 transition underline underline-offset-2">${shortsBadge}${escapeHtml(r.title)}</a>` : `${shortsBadge}${escapeHtml(r.title)}`;
+        const urlLink = r.url && /^https:\/\//.test(r.url) ? `<a href="${escapeHtml(r.url)}" target="_blank" class="hover:text-indigo-400 transition underline underline-offset-2">${shortsBadge}${escapeHtml(r.title)}</a>` : `${shortsBadge}${escapeHtml(r.title)}`;
 
         return `
           <tr class="hover:bg-gray-800/40 transition">
             <td class="px-4 py-3 font-medium text-gray-200 max-w-sm truncate">${urlLink}</td>
             <td class="px-4 py-3 text-gray-400 truncate max-w-xs">${escapeHtml(r.channel || 'Unknown')}</td>
-            <td class="px-4 py-3 text-gray-300">${cat === 'Shorts' ? '<span class="text-rose-400 font-bold">Shorts</span>' : cat}</td>
+            <td class="px-4 py-3 text-gray-300">${cat === 'Shorts' ? '<span class="text-rose-400 font-bold">Shorts</span>' : escapeHtml(cat)}</td>
             <td class="px-4 py-3"><span class="px-2 py-0.5 text-xs rounded-full ${badgeColor}">${typeBadge}</span></td>
-            <td class="px-4 py-3 text-gray-300 font-mono text-xs">${r.duration_fmt || '0m'}</td>
+            <td class="px-4 py-3 text-gray-300 font-mono text-xs">${escapeHtml(r.duration_fmt || '0m')}</td>
             <td class="px-4 py-3 text-gray-400 text-xs">${visitTime}</td>
           </tr>
         `;
@@ -498,7 +498,7 @@
 
         container.innerHTML = plan.suggestions.map((s, idx) => {
           const linksHtml = (s.links || []).map(l => `
-            <a href="${l.url}" target="_blank" rel="noopener noreferrer" 
+            <a href="${escapeHtml(/^https:\/\//.test(l.url || '') ? l.url : '#')}" target="_blank" rel="noopener noreferrer" 
                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md text-xs font-medium bg-indigo-950/60 text-indigo-300 hover:bg-indigo-900 border border-indigo-800/50 transition">
               <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
               <span>${escapeHtml(l.label)}</span>
@@ -559,6 +559,10 @@
     }
 
     async function triggerSync() {
+      {% if hosted %}
+      await loadMetrics();
+      return;
+      {% endif %}
       const btn = document.getElementById("syncBtn");
       const icon = document.getElementById("syncIcon");
       btn.disabled = true;
@@ -607,7 +611,7 @@
               <span class="text-gray-400 ml-2">Category: ${escapeHtml(m.category || 'General')}</span>
             </div>
             <div class="flex items-center gap-3">
-              <span class="font-mono text-gray-300">${m.duration_fmt || '0m'}</span>
+              <span class="font-mono text-gray-300">${escapeHtml(m.duration_fmt || '0m')}</span>
               <span class="px-2 py-0.5 rounded font-mono font-bold bg-purple-950 text-purple-300 border border-purple-800/40">${score}% match</span>
             </div>
           </div>

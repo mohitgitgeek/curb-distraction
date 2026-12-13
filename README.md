@@ -86,7 +86,7 @@ Open your browser to: **http://127.0.0.1:5000**
 
 ### Hosted dashboard on Render
 
-Render runs on a remote Linux server and cannot read Chrome/Edge history from your own computer. The hosted dashboard starts without automatically fabricating history; select **Load Demo Data** to generate synthetic examples. For real personal history, use the local dashboard. Do not put personal history into the public hosted demo. Render free-tier local files may be lost on restart or redeploy. The `/healthz` endpoint checks that the web process is available without triggering data collection.
+Render uses a private single-owner dashboard (HTTP Basic username `owner`, password from `FOCUSCURB_DASHBOARD_PASSWORD`). On your Windows PC, run `python sync_cloud.py --days 30` and enter the separate `FOCUSCURB_SYNC_TOKEN` from Render. Only YouTube records are sent, over HTTPS. The agent stores a local cache in `data/cloud_history.json`, excludes demo data, and resends cached records on subsequent runs. Use `--interval 900` to sync every 15 minutes while the agent is running. Refresh History reloads server data. The free Render filesystem is ephemeral; resync after a restart. Never commit the credentials or data directory. Hosted embeddings and coaching run locally on the server rather than sending private history to external AI APIs. `/healthz` remains public. This is a single-owner deployment, not a multi-tenant service.
 
 ---
 

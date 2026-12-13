@@ -23,6 +23,7 @@ class YouTubeDistractionService:
         self._init_db()
         self.vector_store.load()
 
+
     def _init_db(self):
         try:
             conn = sqlite3.connect(self.db_path)
@@ -91,8 +92,11 @@ class YouTubeDistractionService:
         if not raw_records:
             return 0
 
-        # Enrich with YouTube API / Categorizer
-        enriched = self.api_client.enrich_records(raw_records)
+        return self.ingest_records(raw_records)
+
+    def ingest_records(self, raw_records, *, local_only=False):
+        """Upsert records and rebuild the complete index, not just the latest batch."""
+        enriched = raw_records if local_only else self.api_client.enrich_records(raw_records)
 
         # Store in SQLite cache
         conn = sqlite3.connect(self.db_path)
@@ -127,7 +131,7 @@ class YouTubeDistractionService:
         conn.close()
 
         # Update Vector Store RAG Index
-        indexed_count = self.vector_store.build_from_records(enriched)
+        indexed_count = self.vector_store.build_from_records(self.get_all_records())
         print(f"[Sync] Successfully indexed {indexed_count} items into Vector RAG Store.")
         return len(enriched)
 

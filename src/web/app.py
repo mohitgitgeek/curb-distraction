@@ -1,5 +1,7 @@
 import os
 import sys
+import hmac
+from threading import RLock
 from pathlib import Path
 
 # Ensure UTF-8 output on Windows
@@ -11,12 +13,62 @@ project_root = Path(__file__).resolve().parent.parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, Response
+from src.cloud_sync import validate_snapshot
 from src.service import YouTubeDistractionService
 
 app = Flask(__name__)
-service = YouTubeDistractionService()
 HOSTED = os.getenv("RENDER", "").lower() == "true"
+if HOSTED:
+    # Do not send personal history to external embedding or coaching APIs.
+    import src.config as config
+    import src.rag.embeddings as embeddings
+    import src.rag.coach as coach
+    import src.youtube.api_client as youtube
+    for module in (config, embeddings, coach):
+        module.GEMINI_API_KEY = ""
+    youtube.YOUTUBE_API_KEY = ""
+service = YouTubeDistractionService()
+app.config['MAX_CONTENT_LENGTH'] = 8 * 1024 * 1024
+lock = RLock()
+
+@app.before_request
+def require_private_access():
+    if not HOSTED or request.path == '/healthz':
+        return None
+    if request.path == '/api/ingest':
+        expected = os.getenv('FOCUSCURB_SYNC_TOKEN', '')
+        supplied = request.headers.get('Authorization', '')
+        if not expected or not hmac.compare_digest(supplied.encode(), ('Bearer ' + expected).encode()):
+            return jsonify({'error': 'Unauthorized'}), 401
+        return None
+    password = os.getenv('FOCUSCURB_DASHBOARD_PASSWORD', '')
+    auth = request.authorization
+    if not password or not auth or auth.type != 'basic' or auth.username != 'owner' or not hmac.compare_digest((auth.password or '').encode(), password.encode()):
+        return Response('Private FocusCurb dashboard', 401, {'WWW-Authenticate': 'Basic realm="FocusCurb", charset="UTF-8"'})
+    if request.method not in ('GET', 'HEAD', 'OPTIONS'):
+        return jsonify({'error': 'Use the local sync agent for hosted updates'}), 403
+
+@app.after_request
+def privacy_headers(response):
+    if HOSTED:
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['Referrer-Policy'] = 'no-referrer'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-Frame-Options'] = 'DENY'
+    return response
+
+@app.post('/api/ingest')
+def ingest():
+    if not HOSTED:
+        return jsonify({'error': 'Hosted endpoint only'}), 404
+    try:
+        records = validate_snapshot(request.get_json(silent=True))
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    with lock:
+        count = service.ingest_records(records, local_only=True)
+    return jsonify({'status': 'success', 'synced_count': count})
 
 @app.route("/healthz")
 def healthz():
@@ -29,7 +81,8 @@ def index():
 @app.route("/api/metrics")
 def api_metrics():
     target_date = request.args.get("date", "").strip() or None
-    metrics = service.get_metrics(target_date=target_date, auto_sync=not HOSTED)
+    with lock:
+        metrics = service.get_metrics(target_date=target_date, auto_sync=not HOSTED)
     return jsonify(metrics)
 
 @app.route("/api/plan", methods=["GET", "POST"])
@@ -43,7 +96,8 @@ def api_plan():
     if not user_goal:
         user_goal = "Deep work, high focus, and zero mindless scrolling"
 
-    plan = service.get_productivity_plan(target_date=target_date, user_goal=user_goal, auto_sync=not HOSTED)
+    with lock:
+        plan = service.get_productivity_plan(target_date=target_date, user_goal=user_goal, auto_sync=not HOSTED)
     return jsonify(plan)
 
 @app.route("/api/search")
@@ -51,7 +105,8 @@ def api_search():
     query = request.args.get("q", "").strip()
     if not query:
         return jsonify([])
-    results = service.search_rag(query, top_k=6, auto_sync=not HOSTED)
+    with lock:
+        results = service.search_rag(query, top_k=6, auto_sync=not HOSTED)
     return jsonify(results)
 
 @app.route("/api/sync", methods=["POST"])
