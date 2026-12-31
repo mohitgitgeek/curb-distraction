@@ -2,10 +2,17 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Base paths
+# Base paths (Vercel serverless filesystem is read-only outside /tmp)
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-DATA_DIR = PROJECT_ROOT / "data"
-DATA_DIR.mkdir(exist_ok=True)
+IS_VERCEL = os.getenv("VERCEL", "").lower() in ("1", "true") or bool(os.getenv("VERCEL_ENV"))
+_custom_data_dir = os.getenv("FOCUSCURB_DATA_DIR", "").strip()
+if _custom_data_dir:
+    DATA_DIR = Path(_custom_data_dir)
+elif IS_VERCEL:
+    DATA_DIR = Path("/tmp/focuscurb-data")
+else:
+    DATA_DIR = PROJECT_ROOT / "data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 
 # Load environment variables from .env if present
 load_dotenv(PROJECT_ROOT / ".env")

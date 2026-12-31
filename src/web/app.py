@@ -18,7 +18,11 @@ from src.cloud_sync import validate_snapshot
 from src.service import YouTubeDistractionService
 
 app = Flask(__name__)
-HOSTED = os.getenv("RENDER", "").lower() == "true"
+HOSTED = (
+    os.getenv("RENDER", "").lower() == "true"
+    or os.getenv("VERCEL", "").lower() in ("1", "true")
+    or bool(os.getenv("VERCEL_ENV"))
+)
 if HOSTED:
     # Do not send personal history to external embedding or coaching APIs.
     import src.config as config
